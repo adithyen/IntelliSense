@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}500 — Server Error{% endblock %}
+{% block content %}
+<div style="display:flex;align-items:center;justify-content:center;min-height:80vh;text-align:center;flex-direction:column;gap:20px;">
+  <div style="font-size:80px;">⚡</div>
+  <h1 style="font-size:3rem;color:var(--danger);">500</h1>
+  <p>Internal server error. The AI core is rebooting...</p>
+  <a href="/" class="btn btn-primary">↩ Mission Control</a>
+</div>{% endblock %}

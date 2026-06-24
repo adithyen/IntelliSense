@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Schedules — SmartHome{% endblock %}
+{% block content %}
+<div class="page-wrap">
+  <div class="page-header fade-up" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+    <div><h1>⏱ Device Schedules</h1><p>Time-based device automation. Runs in background via APScheduler.</p></div>
+    <button class="btn btn-primary" onclick="openModal('addSchedModal')">+ Add Schedule</button>
+  </div>
+  <div class="card fade-up">
+    <div class="card-body">
+      {% if schedules %}
+      <table class="schedule-table">
+        <thead><tr><th>Device</th><th>Action</th><th>Time</th><th>Days</th><th>Status</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for s in schedules %}
+          <tr id="sr-{{ s.id }}">
+            <td><strong>{{ s.device_name }}</strong></td>
+            <td><span class="log-badge {% if s.action=='ON' %}user{% endif %}">{{ s.action }}</span></td>
+            <td style="font-weight:700;font-family:'Syne',sans-serif;">{{ '%02d:%02d'|format(s.hour,s.minute) }}</td>
+            <td>
+              {% set days=s.days_json|fromjson %}
+              <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                {% for i in range(7) %}
+                <span style="width:26px;height:26px;border-radius:6px;font-size:10px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;
+                  background:{% if i in days %}var(--accent){% else %}var(--surface3){% endif %};
+                  color:{% if i in days %}#fff{% else %}var(--text-muted){% endif %};">{{ day_names[i] }}</span>
+                {% endfor %}
+              </div>
+            </td>
+            <td>
+              <span style="width:8px;height:8px;border-radius:50%;display:inline-block;background:{% if s.enabled %}var(--on-color){% else %}var(--text-muted){% endif %};margin-right:6px;"></span>
+              <span style="font-size:12px;font-weight:700;color:{% if s.enabled %}var(--on-color){% else %}var(--text-muted){% endif %};">{% if s.enabled %}Active{% else %}Paused{% endif %}</span>
+            </td>
+            <td>
+              <div style="display:flex;gap:8px;">
+                <button class="btn btn-ghost btn-sm" onclick="toggleSched({{ s.id }})">{% if s.enabled %}⏸{% else %}▶{% endif %}</button>
+                <button class="btn btn-ghost btn-sm" style="color:var(--danger);" onclick="deleteSched({{ s.id }})">🗑</button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <div style="text-align:center;padding:60px;color:var(--text-muted);font-weight:600;">No schedules configured.</div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="addSchedModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Add Schedule</h3><button class="modal-close" onclick="closeModal('addSchedModal')">✕</button></div>
+    <div class="form-group"><label class="form-label">Device</label>
+      <select class="form-select" id="schDev">{% for d in devices %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;">
+      <div class="form-group"><label class="form-label">Action</label>
+        <select class="form-select" id="schAct"><option>ON</option><option>OFF</option><option>TOGGLE</option></select></div>
+      <div class="form-group"><label class="form-label">Hour (0-23)</label><input type="number" class="form-input" id="schHour" min="0" max="23" value="8"/></div>
+      <div class="form-group"><label class="form-label">Minute</label><input type="number" class="form-input" id="schMin" min="0" max="59" value="0"/></div>
+    </div>
+    <div class="form-group"><label class="form-label">Days</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+        {% for d in day_names %}<label style="display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;">
+          <input type="checkbox" value="{{ loop.index0 }}" class="day-check" {% if loop.index0<5 %}checked{% endif %}>
+          <span style="font-size:12px;font-weight:700;color:var(--text-secondary);">{{ d }}</span>
+        </label>{% endfor %}
+      </div>
+    </div>
+    <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:24px;">
+      <button class="btn btn-ghost" onclick="closeModal('addSchedModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="addSched()">Schedule</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function addSched(){const days=[...document.querySelectorAll('.day-check:checked')].map(c=>parseInt(c.value));const r=await fetch('/api/schedules/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({device_id:document.getElementById('schDev').value,action:document.getElementById('schAct').value,hour:parseInt(document.getElementById('schHour').value),minute:parseInt(document.getElementById('schMin').value),days})});const d=await r.json();if(d.success){closeModal('addSchedModal');showToast('Schedule set','on');setTimeout(()=>location.reload(),800);}else showToast(d.error||'Error','err');}
+async function toggleSched(id){const r=await fetch('/api/schedules/toggle/'+id,{method:'POST'});const d=await r.json();showToast(d.enabled?'Resumed':'Paused',d.enabled?'on':'off');setTimeout(()=>location.reload(),600);}
+async function deleteSched(id){if(!confirm('Delete?'))return;await fetch('/api/schedules/delete/'+id,{method:'DELETE'});document.getElementById('sr-'+id)?.remove();showToast('Removed','off');}
+</script>
+{% endblock %}

@@ -1,0 +1,197 @@
+{% extends "base.html" %}
+{% block title %}Control — Sentinel Watch × SmartHome{% endblock %}
+{% block head %}
+<style>
+.ctrl-layout{display:grid;grid-template-columns:260px 1fr;gap:28px;align-items:start}
+.stat-bar{display:flex;gap:16px;margin-bottom:28px;flex-wrap:wrap}
+.stat-mini{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:20px 24px;display:flex;align-items:center;gap:16px;flex:1;min-width:160px;box-shadow:var(--card-shadow);transition:transform .2s}
+.stat-mini:hover{transform:translateY(-2px)}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-wrap">
+  <div class="page-header fade-up" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;">
+    <div>
+      <h1 style="background:linear-gradient(135deg,var(--text-primary),var(--text-secondary));-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Device Control Panel</h1>
+      <p style="margin-top:6px;">Direct interface to all physical hardware.</p>
+    </div>
+    <button class="btn btn-primary" onclick="openModal('addDeviceModal')"><span style="font-size:18px;">+</span> Add Device</button>
+  </div>
+
+  <!-- LIVE STATS BAR -->
+  <div class="stat-bar fade-up">
+    <div class="stat-mini"><div class="stat-icon si-purple" style="box-shadow:none;">💡</div><div><div class="stat-val" id="ls-total">{{ total_devices }}</div><div class="stat-lbl">Registered Entities</div></div></div>
+    <div class="stat-mini"><div class="stat-icon si-teal" style="box-shadow:none;">⚡</div><div><div class="stat-val" id="ls-on">{{ on_devices }}</div><div class="stat-lbl">Active Power Drawers</div></div></div>
+    <div class="stat-mini"><div class="stat-icon si-pink" style="box-shadow:none;">🏠</div><div><div class="stat-val" id="ls-rooms">{{ total_rooms }}</div><div class="stat-lbl">Monitored Zones</div></div></div>
+  </div>
+
+  <div class="ctrl-layout fade-up">
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+      <div class="sidebar-title">Structural Zones</div>
+      {% for fid,floor in floor_map.items() %}
+      <div class="floor-section">
+        <div class="floor-label">🏢 {{ floor.name }}</div>
+        {% for rid,room in floor.rooms.items() %}
+        <button class="room-link" id="rl-{{ rid }}" onclick="showRoom('rp-{{ rid }}',this)">
+          <span>{{ room.name }}</span>
+          <span class="room-count" id="rc-{{ rid }}">{{ room.devices|length }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      {% endfor %}
+      <div style="display:flex;flex-direction:column;gap:10px;margin-top:20px;padding-top:20px;border-top:1px solid var(--border);">
+        <button class="btn btn-outline" style="width:100%;" onclick="openModal('addRoomModal')">+ New Room</button>
+        <button class="btn btn-ghost" style="width:100%;border-style:dashed;" onclick="openModal('addFloorModal')">+ New Floor</button>
+      </div>
+    </div>
+
+    <!-- MAIN CONTENT -->
+    <div id="mainContent">
+      {% set ns=namespace(first=true) %}
+      {% for fid,floor in floor_map.items() %}
+        {% for rid,room in floor.rooms.items() %}
+        {% set on_c = room.devices|selectattr('status','equalto','ON')|list|length %}
+        <div class="room-panel" id="rp-{{ rid }}">
+          <div class="room-header">
+            <h2 style="font-size:22px;">{{ floor.name }} <span style="color:var(--text-muted);font-weight:400;">/</span> {{ room.name }}</h2>
+            <div style="display:flex;gap:10px;">
+              <span class="rs-chip" id="rstat-{{ rid }}">{{ room.devices|length }} devices</span>
+              <span class="rs-chip on-chip" id="ron-{{ rid }}" style="display:{% if on_c>0 %}inline-flex{% else %}none{% endif %};">
+                ⚡ <span id="ronval-{{ rid }}">{{ on_c }}</span> ON
+              </span>
+            </div>
+          </div>
+          {% if room.devices %}
+          <div class="device-grid" id="dg-{{ rid }}">
+            {% for dev in room.devices %}
+            <div class="device-card {% if dev.status=='ON' %}on{% endif %}" id="dc-{{ dev.id }}" data-room="{{ rid }}" onclick="toggleDev({{ dev.id }})">
+              <!-- Tools -->
+              <div class="device-tools">
+                <button class="tool-btn" onclick="event.stopPropagation();openSettings({{ dev.id }},'{{ dev.type|lower }}',{{ dev.settings|tojson|forceescape }},'{{ dev.name|replace("'","\\'") }}')" title="Properties">⚙️</button>
+                <button class="tool-btn" onclick="event.stopPropagation();openEditDev({{ dev.id }},'{{ dev.name|replace("'","\\'") }}',{{ rid }})" title="Edit">✏️</button>
+              </div>
+              <div class="device-del">
+                <button class="tool-btn danger" onclick="event.stopPropagation();deleteDev({{ dev.id }})" title="Delete">🗑️</button>
+              </div>
+              {% if dev.relay_channel %}<div class="relay-dot" title="ESP32 {{ dev.relay_channel }}"></div>{% endif %}
+
+              <div class="device-icon-wrap" style="margin-top:20px;"><span>{{ dev.icon }}</span></div>
+              <div class="device-name">{{ dev.name }}</div>
+              <div class="device-type">{{ dev.type }}</div>
+              {% if dev.relay_channel %}
+              <div style="font-size:10px;font-weight:700;color:var(--accent);margin-top:4px;">⚡ {{ dev.relay_channel }}</div>
+              {% endif %}
+              {% if dev.current_value %}
+              <div class="current-value-badge">{{ dev.current_value }}</div>
+              {% endif %}
+              <div class="prop-badge">
+                {% set s=dev.settings %}{% set t=dev.type|lower %}
+                {% if 'light' in t %}💡 {{ s.get('brightness','80') }}% · {{ (s.get('light_mode','Normal'))|title }}
+                {% elif 'fan' in t %}🌀 Spd {{ s.get('speed','3') }}{% if s.get('oscillation','off')=='on' %} · Osc{% endif %}
+                {% elif 'ac' in t %}❄️ {{ s.get('temp','22') }}°C · {{ (s.get('ac_mode','cool'))|title }}
+                {% elif 'tv' in t %}📺 Vol {{ s.get('volume','50') }}%
+                {% elif 'fridge' in t %}🧊 {{ s.get('fridge_temp','4') }}°C | Frz {{ s.get('freezer_temp','-18') }}°C
+                {% elif 'sensor' in t %}🌡️ Live monitoring
+                {% elif 'relay' in t %}⚡ ESP32 Output
+                {% else %}⚡ Toggle{% endif %}
+              </div>
+              <div class="toggle-row">
+                <span class="toggle-label">{{ dev.status }}</span>
+                <div class="toggle-switch"></div>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+          {% else %}
+          <div id="dg-{{ rid }}" style="padding:60px 20px;text-align:center;color:var(--text-muted);background:var(--surface2);border-radius:20px;border:1px dashed var(--border);font-weight:600;">
+            <div style="font-size:40px;margin-bottom:16px;">👻</div>No hardware in this zone.
+            <br/><button class="btn btn-primary" style="margin-top:20px;" onclick="openModal('addDeviceModal')">+ Register Device</button>
+          </div>
+          {% endif %}
+        </div>
+        {% if ns.first %}
+        <script>document.addEventListener('DOMContentLoaded',()=>{document.getElementById('rp-{{ rid }}').classList.add('active');document.getElementById('rl-{{ rid }}').classList.add('active');});</script>
+        {% set ns.first=false %}{% endif %}
+        {% endfor %}
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal" style="max-width:520px;max-height:82vh;overflow-y:auto;">
+    <div class="modal-header"><h3 id="setDevTitle">Device Properties</h3><button class="modal-close" onclick="closeModal('settingsModal')">✕</button></div>
+    <div id="settingsContainer"></div>
+    <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:28px;">
+      <button class="btn btn-ghost" onclick="closeModal('settingsModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveSettings()">Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD DEVICE MODAL -->
+<div class="modal-overlay" id="addDeviceModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Register Hardware</h3><button class="modal-close" onclick="closeModal('addDeviceModal')">✕</button></div>
+    <div class="form-group"><label class="form-label">Entity Name</label><input class="form-input" id="devName" placeholder="e.g. Kitchen Exhaust Fan"/></div>
+    <div class="form-group"><label class="form-label">Zone / Room</label>
+      <select class="form-select" id="devRoom">{% for r in all_rooms %}<option value="{{ r.id }}">{{ r.floor_name }} / {{ r.name }}</option>{% endfor %}</select></div>
+    <div class="form-group"><label class="form-label">Classification</label>
+      <select class="form-select" id="devType">{% for t in all_types %}<option value="{{ t.id }}">{{ t.type_name }}</option>{% endfor %}</select></div>
+    <div class="form-group"><label class="form-label">ESP32 Relay Channel <span style="color:var(--text-muted);font-size:11px;">(optional)</span></label>
+      <select class="form-select" id="devRelay"><option value="">None</option><option value="relay_1">relay_1 (Exhaust Fan)</option><option value="relay_2">relay_2 (Alarm)</option></select></div>
+    <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:24px;">
+      <button class="btn btn-ghost" onclick="closeModal('addDeviceModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="addDevice()">Deploy</button>
+    </div>
+  </div>
+</div>
+
+<!-- EDIT DEVICE MODAL -->
+<div class="modal-overlay" id="editDeviceModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Relocate / Rename</h3><button class="modal-close" onclick="closeModal('editDeviceModal')">✕</button></div>
+    <input type="hidden" id="editDevId"/>
+    <div class="form-group"><label class="form-label">Name</label><input class="form-input" id="editDevName"/></div>
+    <div class="form-group"><label class="form-label">Target Zone</label>
+      <select class="form-select" id="editDevRoom">{% for r in all_rooms %}<option value="{{ r.id }}">{{ r.floor_name }} / {{ r.name }}</option>{% endfor %}</select></div>
+    <div class="form-group"><label class="form-label">Type</label>
+      <select class="form-select" id="editDevType">{% for t in all_types %}<option value="{{ t.id }}">{{ t.type_name }}</option>{% endfor %}</select></div>
+    <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:24px;">
+      <button class="btn btn-ghost" onclick="closeModal('editDeviceModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="updateDevice()">Update</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD ROOM MODAL -->
+<div class="modal-overlay" id="addRoomModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Establish Zone</h3><button class="modal-close" onclick="closeModal('addRoomModal')">✕</button></div>
+    <div class="form-group"><label class="form-label">Zone Name</label><input class="form-input" id="roomName" placeholder="e.g. Lab Room"/></div>
+    <div class="form-group"><label class="form-label">Parent Floor</label>
+      <select class="form-select" id="roomFloor">{% for f in all_floors %}<option value="{{ f.id }}">{{ f.name }}</option>{% endfor %}</select></div>
+    <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:24px;">
+      <button class="btn btn-ghost" onclick="closeModal('addRoomModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="addRoom()">Create Zone</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="addFloorModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Build Floor</h3><button class="modal-close" onclick="closeModal('addFloorModal')">✕</button></div>
+    <div class="form-group"><label class="form-label">Floor Name</label><input class="form-input" id="floorName" placeholder="e.g. Ground Floor"/></div>
+    <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:24px;">
+      <button class="btn btn-ghost" onclick="closeModal('addFloorModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="addFloor()">Construct</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static',filename='js/control.js') }}"></script>
+{% endblock %}

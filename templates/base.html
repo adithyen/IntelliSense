@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>{% block title %}Sentinel Watch × SmartHome{% endblock %}</title>
+<meta name="description" content="Integrated IoT smart home platform with real-time hazard detection, device control, and AI-powered analytics."/>
+<link rel="stylesheet" href="{{ url_for('static',filename='css/theme.css') }}"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+{% block head %}{% endblock %}
+</head>
+<body data-theme="{{ theme }}">
+
+{% if user_name %}
+<nav class="navbar">
+  <a href="{{ url_for('devices.dashboard') }}" class="nav-logo">
+    <div class="nav-logo-icon">⊕</div>
+    <span class="nav-logo-text">SmartHome</span>
+  </a>
+
+  <div class="nav-links">
+    <a href="{{ url_for('devices.dashboard') }}"
+       class="nav-link {% if request.endpoint=='devices.dashboard' %}active{% endif %}">&#9732; Dashboard</a>
+    <a href="{{ url_for('devices.control') }}"
+       class="nav-link {% if request.endpoint=='devices.control' %}active{% endif %}">&#9881; Control</a>
+    <a href="{{ url_for('home_view.home_view') }}"
+       class="nav-link {% if request.endpoint=='home_view.home_view' %}active{% endif %}">&#127968; Home View</a>
+    <a href="{{ url_for('hazard.sentinel_page') }}"
+       class="nav-link sentinel-link {% if request.endpoint=='hazard.sentinel_page' %}active{% endif %}">🛡 Sentinel</a>
+    <a href="{{ url_for('analytics.analytics_page') }}"
+       class="nav-link {% if request.endpoint=='analytics.analytics_page' %}active{% endif %}">📊 Analytics</a>
+    <a href="{{ url_for('schedules.schedules_page') }}"
+       class="nav-link {% if request.endpoint=='schedules.schedules_page' %}active{% endif %}">⏱ Schedules</a>
+    <a href="{{ url_for('scenes.scenes_page') }}"
+       class="nav-link {% if request.endpoint=='scenes.scenes_page' %}active{% endif %}">🎬 Scenes</a>
+  </div>
+
+  <div class="nav-right">
+    <!-- Live Power Meter -->
+    <div id="livePowerMeter" style="display:none;align-items:center;gap:6px;background:rgba(0,229,192,0.1);border:1px solid rgba(0,229,192,0.3);padding:4px 10px;border-radius:12px;color:#00e5c0;font-size:11px;font-weight:700;">
+      <div style="width:6px;height:6px;background:#00e5c0;border-radius:50%;animation:pulse 2s infinite;"></div>
+      <span id="liveWatts">0 W</span>
+    </div>
+
+    <!-- Hazard Level Badge -->
+    <span id="navHazardBadge" class="hazard-badge {{ hazard_level }}">
+      <span style="width:6px;height:6px;border-radius:50%;background:currentColor;"></span>
+      {{ hazard_level }} · {{ hazard_risk }}%
+    </span>
+
+    <!-- ESP32 Status -->
+    <div id="espStatus" class="esp-badge disconnected">
+      <span class="esp-dot"></span>
+      <span id="espStatusText">ESP32</span>
+    </div>
+
+    <!-- AI Command Bar -->
+    <button class="btn btn-ghost btn-sm" onclick="document.getElementById('cmdOverlay').style.display='flex';setTimeout(()=>document.getElementById('cmdInput').focus(),50)" title="AI Assistant (Ctrl+K)">✨ Ask AI</button>
+
+    <!-- Notifications -->
+    <div style="position:relative;">
+      <button class="btn btn-ghost btn-sm" id="notifBtn" onclick="toggleNotifications()" style="position:relative;">
+        🔔 <span id="notifBadge" style="display:none;position:absolute;top:-4px;right:-4px;background:#ef4444;color:#fff;font-size:9px;font-weight:700;border-radius:10px;padding:2px 5px;">0</span>
+      </button>
+      <div id="notifDropdown" style="display:none;position:absolute;top:48px;right:0;width:320px;background:var(--surface);border:1px solid var(--border);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.15);z-index:999;max-height:360px;flex-direction:column;overflow:hidden;">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid var(--border);">
+          <span style="font-weight:700;font-size:14px;">Notifications</span>
+          <button onclick="markAllRead()" style="background:transparent;border:none;color:var(--accent);font-size:12px;cursor:pointer;">Mark all read</button>
+        </div>
+        <div id="notifList" style="overflow-y:auto;flex:1;max-height:280px;"></div>
+      </div>
+    </div>
+
+    <span class="role-badge">admin</span>
+    <button type="button" class="btn btn-ghost btn-sm" id="themeToggleBtn" onclick="toggleThemeJS()">{% if theme=='dark' %}☀{% else %}☾{% endif %}</button>
+    <a href="{{ url_for('auth.logout') }}" class="btn btn-ghost btn-sm">Sign Out</a>
+  </div>
+</nav>
+{% endif %}
+
+<div style="position:relative;z-index:1;">{% block content %}{% endblock %}</div>
+
+<!-- AI COMMAND BAR -->
+<div class="cmd-overlay" id="cmdOverlay">
+  <div class="cmd-box">
+    <div style="display:flex;align-items:center;padding:20px 24px;border-bottom:1px solid var(--border);">
+      <span style="font-size:22px;margin-right:14px;">✨</span>
+      <input type="text" id="cmdInput" placeholder="Ask AI: 'What is the gas risk?' / 'Turn on living room fan'" style="flex:1;border:none;background:transparent;font-size:18px;font-family:'DM Sans',sans-serif;color:var(--text);outline:none;" autocomplete="off"/>
+      <div id="cmdSpinner" class="spinner" style="display:none;"></div>
+    </div>
+    <div id="cmdResult" style="padding:16px 24px;font-size:14px;color:var(--text);display:none;border-bottom-left-radius:20px;border-bottom-right-radius:20px;line-height:1.6;background:var(--surface2);"></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="{{ url_for('static',filename='js/theme.js') }}"></script>
+<script src="{{ url_for('static',filename='js/socket.js') }}"></script>
+<script src="{{ url_for('static',filename='js/command_bar.js') }}"></script>
+<script>
+// Notification system
+let notifsOpen = false;
+async function fetchNotifications() {
+  try {
+    const r = await fetch('/notifications/api');
+    const data = await r.json();
+    const list  = document.getElementById('notifList');
+    const badge = document.getElementById('notifBadge');
+    let unread = 0;
+    list.innerHTML = '';
+    if(!data.length) {
+      list.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted);font-size:12px;">No notifications.</div>';
+    } else {
+      data.forEach(n => {
+        if(!n.read) unread++;
+        const icons = {info:'💬',danger:'🚨',automation:'⚡',warn:'⚠️'};
+        list.innerHTML += `<div style="padding:12px 16px;border-bottom:1px solid var(--border);background:${n.read?'transparent':'var(--surface2)'};cursor:pointer;" onclick="readNotif(${n.id})">
+          <div style="display:flex;justify-content:space-between;margin-bottom:3px;">
+            <strong style="font-size:13px;">${icons[n.type]||'💬'} ${n.title}</strong>
+            <span style="font-size:10px;color:var(--text-muted);">${n.created_at}</span>
+          </div>
+          <div style="font-size:12px;color:var(--text-secondary);">${n.message}</div>
+        </div>`;
+      });
+    }
+    if(unread > 0) { badge.style.display='block'; badge.textContent=unread; }
+    else badge.style.display='none';
+  } catch(e) {}
+}
+async function readNotif(id) { await fetch('/notifications/api/read/'+id,{method:'POST'}); fetchNotifications(); }
+async function markAllRead() { await fetch('/notifications/api/read_all',{method:'POST'}); fetchNotifications(); }
+function toggleNotifications() {
+  const dd = document.getElementById('notifDropdown');
+  notifsOpen = !notifsOpen;
+  dd.style.display = notifsOpen ? 'flex' : 'none';
+  if(notifsOpen) fetchNotifications();
+}
+document.addEventListener('click', e => {
+  const dd = document.getElementById('notifDropdown');
+  const btn= document.getElementById('notifBtn');
+  if(notifsOpen && dd && !dd.contains(e.target) && !btn.contains(e.target)) toggleNotifications();
+});
+fetchNotifications();
+setInterval(fetchNotifications, 15000);
+
+// ESP32 status update from hazard SSE (handled in sentinel.js / dashboard.js)
+function updateEspStatus(connected) {
+  const el = document.getElementById('espStatus');
+  const txt= document.getElementById('espStatusText');
+  if(!el) return;
+  el.className = 'esp-badge ' + (connected ? 'connected' : 'disconnected');
+  if(txt) txt.textContent = connected ? 'ESP32 ●' : 'ESP32 ✕';
+}
+// Poll ESP32 status from /hazard/api/status every 5s
+setInterval(async () => {
+  try {
+    const r = await fetch('/hazard/api/status');
+    const d = await r.json();
+    updateEspStatus(d.esp32_connected);
+    const badge = document.getElementById('navHazardBadge');
+    if(badge) {
+      badge.textContent = d.level + ' · ' + d.risk_score + '%';
+      badge.className = 'hazard-badge ' + d.level;
+    }
+  } catch(e) {}
+}, 5000);
+</script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

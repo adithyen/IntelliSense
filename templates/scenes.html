@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Scenes — SmartHome{% endblock %}
+{% block content %}
+<div class="page-wrap">
+  <div class="page-header fade-up" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+    <div><h1>🎬 Scene Presets</h1><p>One-tap automations that set multiple devices and Sentinel thresholds simultaneously.</p></div>
+    <button class="btn btn-primary" onclick="openModal('addSceneModal')">+ New Scene</button>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:20px;" class="fade-up">
+    {% for sc in scenes %}
+    <div class="scene-card" onclick="activateScene({{ sc.id }},'{{ sc.name }}')">
+      <div class="scene-icon">{{ sc.icon }}</div>
+      <div class="scene-name">{{ sc.name }}</div>
+      <div class="scene-desc">{{ sc.description or 'Tap to activate' }}</div>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;">
+        <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();activateScene({{ sc.id }},'{{ sc.name }}')">▶ Activate</button>
+        <button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();deleteScene({{ sc.id }})">🗑</button>
+      </div>
+    </div>
+    {% endfor %}
+    <div class="scene-card" style="border-style:dashed;opacity:.6;" onclick="openModal('addSceneModal')">
+      <div class="scene-icon">+</div>
+      <div class="scene-name">New Scene</div>
+      <div class="scene-desc">Create a preset</div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="addSceneModal">
+  <div class="modal">
+    <div class="modal-header"><h3>Create Scene</h3><button class="modal-close" onclick="closeModal('addSceneModal')">✕</button></div>
+    <div class="form-group"><label class="form-label">Scene Name</label><input class="form-input" id="sName" placeholder="e.g. Movie Night"/></div>
+    <div class="form-group"><label class="form-label">Icon (emoji)</label><input class="form-input" id="sIcon" value="✨" maxlength="2"/></div>
+    <div class="form-group"><label class="form-label">Description</label><input class="form-input" id="sDesc" placeholder="Short description..."/></div>
+    <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:24px;">
+      <button class="btn btn-ghost" onclick="closeModal('addSceneModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="createScene()">Create</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function activateScene(id,name){const r=await fetch('/scenes/activate/'+id,{method:'POST'});const d=await r.json();if(d.success)showToast(name+' activated','on');else showToast(d.error||'Error','err');}
+async function createScene(){const r=await fetch('/api/scenes/add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.getElementById('sName').value.trim(),icon:document.getElementById('sIcon').value,description:document.getElementById('sDesc').value})});const d=await r.json();if(d.success){closeModal('addSceneModal');showToast('Scene created','on');setTimeout(()=>location.reload(),800);}else showToast(d.error,'err');}
+async function deleteScene(id){if(!confirm('Delete this scene?'))return;await fetch('/api/scenes/delete/'+id,{method:'DELETE'});showToast('Deleted','off');setTimeout(()=>location.reload(),600);}
+</script>
+{% endblock %}

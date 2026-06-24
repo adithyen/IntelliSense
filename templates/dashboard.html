@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Sentinel Watch × SmartHome{% endblock %}
+
+{% block content %}
+<div class="page-wrap">
+  <div class="page-header fade-up" style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:20px;">
+    <div>
+      <h1 style="background:linear-gradient(135deg,var(--text-primary),var(--text-secondary));-webkit-background-clip:text;-webkit-text-fill-color:transparent;">Mission Control</h1>
+      <p style="margin-top:4px;">Welcome back, <strong style="color:var(--text-primary);">{{ user_name }}</strong>. All systems operating nominally.</p>
+    </div>
+    <div id="weatherPill" style="display:flex;gap:16px;background:var(--surface2);padding:12px 20px;border-radius:100px;border:1px solid var(--border);box-shadow:var(--card-shadow);align-items:center;">
+      <div style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;">
+        <span id="wx-icon">🌡️</span><span id="wx-temp" style="color:var(--text-primary);">--°C</span>
+        <span id="wx-desc" style="color:var(--text-muted);font-size:12px;">Loading...</span>
+      </div>
+      <div style="width:1px;background:var(--border);height:20px;"></div>
+      <div style="font-size:13px;font-weight:600;"><span id="wx-aqi-dot">⚪</span> <span id="wx-aqi-label" style="color:var(--text-muted);font-size:12px;">AQI --</span></div>
+      <div style="width:1px;background:var(--border);height:20px;"></div>
+      <div style="font-size:12px;color:var(--text-muted);">📍 <span id="wx-location">Detecting...</span></div>
+    </div>
+  </div>
+
+  <!-- SCENES BAR -->
+  {% if scenes %}
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;" class="fade-up">
+    <div class="section-label" style="margin-bottom:0;">✨ Active Scenarios</div>
+    <a href="{{ url_for('scenes.scenes_page') }}" class="btn btn-ghost btn-sm">✏️ Manage Presets</a>
+  </div>
+  <div class="tabs fade-up" style="margin-bottom:28px;overflow-x:auto;flex-wrap:nowrap;padding-bottom:4px;">
+    {% for sc in scenes %}
+    <button class="tab" onclick="activateScene({{ sc.id }},'{{ sc.name }}')">
+      <span style="font-size:18px;">{{ sc.icon }}</span>
+      <span>{{ sc.name }}</span>
+    </button>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- STAT GRID -->
+  <div class="stat-grid fade-up" style="margin-bottom:28px;">
+    <div class="stat-card">
+      <div class="stat-icon si-teal">⚡</div>
+      <div class="stat-val" id="s-on">{{ on_count }}<span style="font-size:18px;color:var(--text-muted);font-weight:600;">/{{ total }}</span></div>
+      <div class="stat-lbl">Devices Active</div>
+      <div style="height:4px;background:var(--surface3);border-radius:4px;overflow:hidden;margin-top:16px;">
+        <div id="dev-progress" style="height:100%;background:var(--on-color);width:{{ ((on_count/total*100)|round if total>0 else 0) }}%;transition:width .5s;"></div>
+      </div>
+    </div>
+
+    <div class="stat-card energy-card">
+      <div class="stat-icon" style="background:rgba(255,255,255,.15);color:#fff;">📈</div>
+      <div class="stat-val" style="color:#fff;">{{ energy_kwh }}<span style="font-size:18px;color:rgba(255,255,255,.7);font-weight:600;">kWh</span></div>
+      <div class="stat-lbl" style="color:rgba(255,255,255,.7);">Est. Billing ₹{{ energy_cost }}</div>
+      <div style="color:rgba(255,255,255,.9);font-size:12px;font-weight:600;margin-top:16px;">Current Rate: ₹7.0 / kWh</div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-icon si-purple">🌡️</div>
+      <div class="stat-val"><span id="climate-temp">--</span><span style="font-size:18px;color:var(--text-muted);font-weight:600;">°C</span></div>
+      <div class="stat-lbl">Outdoor Climate</div>
+      <div style="display:flex;gap:8px;margin-top:16px;flex-wrap:wrap;">
+        <div style="background:var(--surface3);padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;">💧 <span id="climate-humidity">--%</span></div>
+        <div style="background:var(--surface3);padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;">🌍 <span id="climate-aqi">-- AQI</span></div>
+        <div style="background:var(--surface3);padding:4px 10px;border-radius:8px;font-size:12px;font-weight:700;">💨 <span id="climate-wind">-- km/h</span></div>
+      </div>
+    </div>
+
+    <!-- Sentinel hazard card -->
+    <div class="stat-card" id="hazardCard" style="border-color:var(--danger-soft);background:linear-gradient(135deg,var(--surface),var(--danger-soft));">
+      <div class="stat-icon si-pink">🛡️</div>
+      <div class="stat-val" id="hazardScore" style="color:var(--danger);">0<span style="font-size:18px;font-weight:600;">/100</span></div>
+      <div class="stat-lbl" style="color:var(--danger);">Hazard Risk Score</div>
+      <div id="hazardStatus" style="font-size:12px;font-weight:700;margin-top:16px;padding:8px 12px;background:var(--danger-soft);border-radius:8px;color:var(--danger);">SAFE — All clear</div>
+    </div>
+  </div>
+
+  <!-- MAIN GRID -->
+  <div style="display:grid;grid-template-columns:2fr 1fr;gap:20px;align-items:start;" class="fade-up">
+    <!-- LIVE FEED -->
+    <div class="card">
+      <div class="card-body">
+        <div class="section-label">📡 Live Ecosystem Stream</div>
+        <div class="feed" id="feed">
+          {% for log in logs %}
+          <div class="feed-item">
+            <div class="feed-dot {{ log.action|lower }}"></div>
+            <span><strong>{{ log.device_name }}</strong> → {{ log.action }}</span>
+            <span class="log-badge {{ log.triggered_by }}">{{ log.triggered_by }}</span>
+            <span class="feed-time">{{ log.log_time }}</span>
+          </div>
+          {% else %}
+          <div style="color:var(--text-muted);text-align:center;padding:40px;font-weight:600;">No stream traffic yet.</div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- NEURAL ENGINE / AI WIDGET -->
+    <div class="card" style="background:linear-gradient(180deg,var(--surface) 0%,rgba(99,102,241,.04) 100%);">
+      <div class="card-body">
+        <div class="section-label" style="justify-content:space-between;">
+          <span>🧠 Neural Engine</span>
+          <span class="blink"></span>
+        </div>
+        <div id="budgetCard" style="padding:14px;border-radius:14px;background:var(--surface2);border:1px solid var(--border);margin-bottom:14px;display:none;">
+          <div style="font-size:11px;font-weight:700;letter-spacing:1px;color:var(--text-muted);margin-bottom:6px;">MONTHLY PROJECTION</div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <div id="budgetAmount" style="font-size:22px;font-weight:800;">--</div>
+            <div id="budgetKwh" style="font-size:12px;color:var(--text-muted);font-weight:600;">-- kWh</div>
+          </div>
+          <div id="budgetAdvice" style="font-size:12px;color:var(--text-secondary);margin-top:8px;line-height:1.5;"></div>
+        </div>
+        <div id="aiAlerts" style="display:flex;flex-direction:column;gap:12px;overflow-y:auto;max-height:300px;">
+          <div style="color:var(--text-muted);padding:32px;text-align:center;font-size:13px;font-weight:600;">Analyzing telemetry...</div>
+        </div>
+        <a class="btn btn-outline" href="{{ url_for('analytics.analytics_page') }}" style="margin-top:20px;width:100%;justify-content:center;">Launch Analytics Hub →</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function activateScene(id, name) {
+  const r = await fetch('/scenes/activate/'+id, {method:'POST'});
+  const d = await r.json();
+  if(d.success) { showToast('Scene activated: '+name,'on'); setTimeout(()=>location.reload(),1200); }
+  else showToast(d.error||'Failed','err');
+}
+
+async function loadWeather(lat,lon) {
+  try {
+    const url = lat != null ? `/api/weather?lat=${lat}&lon=${lon}` : '/api/weather';
+    const d = await (await fetch(url)).json();
+    document.getElementById('wx-icon').textContent  = d.icon||'🌡️';
+    document.getElementById('wx-temp').textContent  = d.temp+'°C';
+    document.getElementById('wx-desc').textContent  = d.description;
+    document.getElementById('wx-aqi-dot').textContent   = d.aqi_dot||'⚪';
+    document.getElementById('wx-aqi-label').textContent = 'AQI '+d.aqi+' · '+d.aqi_label;
+    document.getElementById('wx-location').textContent  = d.location||'Your Location';
+    document.getElementById('climate-temp').textContent = d.temp;
+    document.getElementById('climate-humidity').textContent = d.humidity+'%';
+    document.getElementById('climate-aqi').textContent  = d.aqi+' AQI';
+    document.getElementById('climate-wind').textContent = d.wind_speed+' km/h';
+  } catch(e) {}
+}
+
+async function loadBudget() {
+  try {
+    const d = await (await fetch('/api/budget')).json();
+    if(d.error) return;
+    const colors = {good:'var(--on-color)',medium:'var(--warning)',high:'var(--danger)'};
+    document.getElementById('budgetAmount').textContent = '₹'+d.monthly_est_cost;
+    document.getElementById('budgetAmount').style.color = colors[d.level]||'var(--text-primary)';
+    document.getElementById('budgetKwh').textContent    = d.monthly_est_kwh+' kWh';
+    document.getElementById('budgetAdvice').textContent = d.advice;
+    document.getElementById('budgetCard').style.display = 'block';
+  } catch(e) {}
+}
+
+async function loadAnomalies() {
+  try {
+    const data = await (await fetch('/api/anomalies')).json();
+    const cont = document.getElementById('aiAlerts');
+    if(!data.length) {
+      cont.innerHTML = `<div style="padding:24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px;color:var(--on-color);">
+        <div style="width:48px;height:48px;border-radius:50%;background:var(--on-soft);display:flex;align-items:center;justify-content:center;font-size:24px;">🛡️</div>
+        <div><div style="font-size:14px;font-weight:700;margin-bottom:4px;">Secure &amp; Efficient</div><div style="font-size:12px;color:var(--text-muted);">Neural scan found zero deviations.</div></div>
+      </div>`;
+    } else {
+      cont.innerHTML = data.slice(0,4).map(a => `<div style="padding:16px;background:var(--surface2);border-left:4px solid var(--danger);border-radius:12px;font-size:13px;">
+        <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+          <b style="color:var(--text-primary);">${a.device}</b>
+          <span style="color:var(--danger);font-weight:800;font-size:11px;">Z: ${parseFloat(a.z_score).toFixed(1)}</span>
+        </div>
+        <div style="color:var(--text-secondary);">Runtime: <span style="font-weight:700;">${Math.round(a.duration_mins)} mins</span></div>
+        <div style="color:var(--text-muted);font-size:12px;margin-top:4px;">${a.reason}</div>
+      </div>`).join('');
+    }
+  } catch(e) {}
+}
+
+async function loadHazardStat() {
+  try {
+    const d = await (await fetch('/hazard/api/status')).json();
+    const score = d.risk_score||0;
+    document.getElementById('hazardScore').innerHTML = score+'<span style="font-size:18px;font-weight:600;">/100</span>';
+    const statusEl = document.getElementById('hazardStatus');
+    const colors = {SAFE:'var(--on-color)',WATCH:'var(--warning)',WARNING:'#f97316',CRITICAL:'var(--danger)'};
+    statusEl.textContent = d.level+' — '+(d.ai_cause&&d.ai_cause!='—'?d.ai_cause.substring(0,60)+'...':'All clear');
+    statusEl.style.color = colors[d.level]||'var(--on-color)';
+    statusEl.style.background = 'var(--surface3)';
+    const card = document.getElementById('hazardCard');
+    const score_el = document.getElementById('hazardScore');
+    if(d.level==='CRITICAL'){card.style.borderColor='var(--danger)';score_el.style.color='var(--danger)';}
+    else if(d.level==='WARNING'){card.style.borderColor='#f97316';score_el.style.color='#f97316';}
+    else if(d.level==='WATCH'){card.style.borderColor='var(--warning)';score_el.style.color='var(--warning)';}
+    else{card.style.borderColor='var(--on-color)';score_el.style.color='var(--on-color)';}
+  } catch(e) {}
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if(navigator.geolocation) navigator.geolocation.getCurrentPosition(p=>loadWeather(p.coords.latitude,p.coords.longitude),_=>loadWeather(null,null),{timeout:6000});
+  else loadWeather(null,null);
+  loadBudget(); loadAnomalies(); loadHazardStat();
+});
+setInterval(loadHazardStat, 5000);
+setInterval(loadAnomalies, 30000);
+
+socketio.on('device_update', () => {
+  fetch('/api/logs').then(r=>r.json()).then(logs=>{
+    const feed = document.getElementById('feed');
+    feed.innerHTML = logs.slice(0,12).map(l=>`
+      <div class="feed-item fade-up">
+        <div class="feed-dot ${l.action.toLowerCase()}"></div>
+        <span><strong>${l.device_name}</strong> → ${l.action}</span>
+        <span class="log-badge ${l.triggered_by}">${l.triggered_by}</span>
+        <span class="feed-time">${l.log_time}</span>
+      </div>`).join('');
+  });
+  fetch('/api/stats').then(r=>r.json()).then(s=>{
+    const tot=s.total||1;
+    document.getElementById('s-on').innerHTML = s.on_count+`<span style="font-size:18px;color:var(--text-muted);font-weight:600;">/${s.total}</span>`;
+    document.getElementById('dev-progress').style.width = Math.round((s.on_count/tot)*100)+'%';
+  });
+});
+</script>
+{% endblock %}

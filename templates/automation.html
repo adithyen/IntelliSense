@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Automation Rules{% endblock %}
+
+{% block content %}
+<div class="page-wrap">
+  <div class="page-header fade-up" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+    <div>
+      <h1>⚡ Automation Rule Engine</h1>
+      <p>IF-THEN rules for sensor events, time triggers, and device conditions.</p>
+    </div>
+    <button class="btn btn-primary" onclick="openModal('addRuleModal')">+ Create Rule</button>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px;" class="fade-up">
+    {% for r in rules %}
+    <div class="rule-card {% if not r.enabled %}disabled{% endif %}" id="rule-{{ r.id }}">
+      <div class="rule-icon cat-{{ r.category }}">
+        {% if r.category=='safety' %}🚨{% elif r.category=='comfort' %}🌿{% else %}⚡{% endif %}
+      </div>
+      <div style="flex:1;min-width:0;">
+        <div class="rule-name">{{ r.name }}</div>
+        <div class="rule-desc">{{ r.description or 'No description' }}</div>
+        <div class="rule-meta">
+          <span class="tag tag-safety">{{ r.category }}</span>
+          <span class="tag tag-accent">{{ r.logic }}</span>
+          <span class="tag">⏳ {{ r.cooldown }}s cooldown</span>
+          <span class="tag tag-on">▶ {{ r.trigger_count }}× fired</span>
+        </div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;flex-shrink:0;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+          <input type="checkbox" id="rtog-{{ r.id }}" {% if r.enabled %}checked{% endif %} onchange="toggleRule({{ r.id }})">
+          <span style="font-size:12px;font-weight:700;color:{% if r.enabled %}var(--on-color){% else %}var(--text-muted){% endif %}">
+            {% if r.enabled %}ACTIVE{% else %}PAUSED{% endif %}
+          </span>
+        </label>
+        <button class="btn btn-ghost btn-sm" onclick="testRule({{ r.id }})">▶ Test</button>
+        <button class="btn btn-ghost btn-sm" style="color:var(--danger);" onclick="deleteRule({{ r.id }})">🗑</button>
+      </div>
+    </div>
+    {% else %}
+    <div style="grid-column:1/-1;text-align:center;padding:60px;color:var(--text-muted);font-weight:600;">
+      No automation rules. Create one to get started.
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ADD RULE MODAL -->
+<div class="modal-overlay" id="addRuleModal">
+  <div class="modal" style="max-width:600px;">
+    <div class="modal-header"><h3>Create Automation Rule</h3><button class="modal-close" onclick="closeModal('addRuleModal')">✕</button></div>
+    <div class="form-group"><label class="form-label">Rule Name</label><input class="form-input" id="rName" placeholder="e.g. Gas Critical Alert"/></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+      <div class="form-group"><label class="form-label">Category</label>
+        <select class="form-select" id="rCat"><option value="safety">Safety</option><option value="comfort">Comfort</option><option value="automation">Automation</option><option value="custom">Custom</option></select></div>
+      <div class="form-group"><label class="form-label">Logic</label>
+        <select class="form-select" id="rLogic"><option value="AND">ALL conditions (AND)</option><option value="OR">ANY condition (OR)</option></select></div>
+    </div>
+    <div class="form-group"><label class="form-label">Cooldown (seconds)</label><input type="number" class="form-input" id="rCooldown" value="15" min="5"/></div>
+    <div class="form-group"><label class="form-label">Description</label><input class="form-input" id="rDesc" placeholder="Brief description..."/></div>
+    <div class="form-group"><label class="form-label">Conditions (JSON)</label>
+      <textarea class="form-input" id="rConds" rows="3" style="resize:vertical;" placeholder='[{"sensor":"level","op":"==","value":"CRITICAL"}]'></textarea>
+      <small style="color:var(--text-muted);font-size:11px;">Sensors: gas, temp, humidity, motion, level, gas_rate, risk_score, time_hour</small></div>
+    <div class="form-group"><label class="form-label">Actions (JSON)</label>
+      <textarea class="form-input" id="rActs" rows="3" style="resize:vertical;" placeholder='[{"output":"buzzer","state":true},{"output":"relay_1","state":true}]'></textarea>
+      <small style="color:var(--text-muted);font-size:11px;">Outputs: buzzer, led_red, led_yellow, led_green, relay_1, relay_2, ai_alert, notification, device_toggle</small></div>
+    <div style="display:flex;gap:12px;justify-content:flex-end;margin-top:24px;">
+      <button class="btn btn-ghost" onclick="closeModal('addRuleModal')">Cancel</button>
+      <button class="btn btn-primary" onclick="createRule()">Create Rule</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static',filename='js/automation.js') }}"></script>
+{% endblock %}

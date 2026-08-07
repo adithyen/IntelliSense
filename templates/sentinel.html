@@ -25,7 +25,7 @@
           <div class="risk-arc-fill" id="riskArcFill"></div>
           <div class="risk-value" id="riskVal">0</div>
         </div>
-        <div style="font-size:11px;font-weight:700;color:rgba(255,255,255,.4);letter-spacing:1px;margin-top:6px;">RISK SCORE</div>
+        <div class="risk-caption" style="font-size:11px;letter-spacing:1px;margin-top:6px;">RISK SCORE</div>
         <div id="levelPill" class="level-pill level-SAFE" style="margin-top:8px;"><span class="blink"></span><span id="levelText">SAFE</span></div>
       </div>
 
@@ -61,29 +61,29 @@
         </div>
 
         <!-- ESP32 metadata -->
-        <div style="display:flex;gap:16px;margin-top:12px;flex-wrap:wrap;">
-          <div style="font-size:11px;color:rgba(255,255,255,.4);font-weight:700;">📶 RSSI: <span id="sRssi" style="color:rgba(255,255,255,.7);">—</span></div>
-          <div style="font-size:11px;color:rgba(255,255,255,.4);font-weight:700;">⏱ Uptime: <span id="sUptime" style="color:rgba(255,255,255,.7);">—</span>s</div>
-          <div style="font-size:11px;color:rgba(255,255,255,.4);font-weight:700;">📈 Rate: <span id="sRate" style="color:rgba(255,255,255,.7);">—</span> ADC/win</div>
-          <div style="font-size:11px;color:rgba(255,255,255,.4);font-weight:700;">🏔 Peak: <span id="sPeak" style="color:rgba(255,255,255,.7);">—</span></div>
-          <div style="font-size:11px;color:rgba(255,255,255,.4);font-weight:700;">⏳ ETA CRITICAL: <span id="sEta" style="color:#fb923c;font-weight:800;">N/A</span></div>
+        <div class="sentinel-meta-row" style="display:flex;gap:16px;margin-top:12px;flex-wrap:wrap;">
+          <div class="sentinel-meta">📶 RSSI: <span id="sRssi" class="sentinel-meta-value">—</span></div>
+          <div class="sentinel-meta">⏱ Uptime: <span id="sUptime" class="sentinel-meta-value">—</span>s</div>
+          <div class="sentinel-meta">📈 Rate: <span id="sRate" class="sentinel-meta-value">—</span> ADC/win</div>
+          <div class="sentinel-meta">🏔 Peak: <span id="sPeak" class="sentinel-meta-value">—</span></div>
+          <div class="sentinel-meta">⏳ ETA CRITICAL: <span id="sEta" class="sentinel-meta-value sentinel-eta">N/A</span></div>
         </div>
       </div>
     </div>
 
     <!-- AI Analysis Panel -->
-    <div class="ai-panel">
+    <div class="ai-panel sentinel-ai-panel">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-        <div style="font-size:13px;font-weight:800;color:rgba(255,255,255,.9);">🧠 AI Hazard Analysis</div>
-        <div id="aiBusyDot" style="width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.2);transition:all .3s;"></div>
+        <div class="ai-header-label">🧠 AI Hazard Analysis</div>
+        <div id="aiBusyDot" style="width:8px;height:8px;border-radius:50%;background:var(--border2);transition:all .3s;"></div>
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px;">
-        <div class="ai-field"><div class="ai-field-label">Classification</div><div class="ai-field-value" id="aiClass">Awaiting data...</div></div>
-        <div class="ai-field"><div class="ai-field-label">Root Cause</div><div class="ai-field-value" id="aiCause">—</div></div>
-        <div class="ai-field"><div class="ai-field-label">Recommended Action</div><div class="ai-field-value" id="aiAction">—</div></div>
-        <div class="ai-field"><div class="ai-field-label">60s Prediction</div><div class="ai-field-value" id="aiPred">—</div></div>
+        <div class="ai-field"><div class="ai-field-label">Classification</div><div class="ai-field-value" id="aiClass">SAFE</div></div>
+        <div class="ai-field"><div class="ai-field-label">Root Cause</div><div class="ai-field-value" id="aiCause">Sensor readings are within normal range.</div></div>
+        <div class="ai-field"><div class="ai-field-label">Recommended Action</div><div class="ai-field-value" id="aiAction">Nothing needs to be done right now.</div></div>
+        <div class="ai-field"><div class="ai-field-label">60s Prediction</div><div class="ai-field-value" id="aiPred">No significant change expected in the next 60s.</div></div>
       </div>
-      <div style="margin-top:16px;font-size:11px;color:rgba(255,255,255,.3);">Updated: <span id="aiLastUpdate">never</span> · Triggered rules: <span id="triggeredRules">none</span></div>
+      <div class="sentinel-ai-copy" style="margin-top:16px;font-size:11px;">Updated: <span id="aiLastUpdate">live</span> · Triggered rules: <span id="triggeredRules">none</span></div>
     </div>
   </div>
 

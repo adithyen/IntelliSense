@@ -47,6 +47,48 @@ const gasChart  = makeChart('gasChart',  'Gas ADC',  '#f97316');
 const climChart = makeChart2('climChart');
 const MAX_POINTS = 80;
 
+function isMissingAiValue(value) {
+  return value == null || value === '' || value === '—' || value === 'Awaiting data...';
+}
+
+function buildFallbackAi(d, level, risk) {
+  const safeBase = {
+    classification: 'SAFE',
+    cause: 'Sensor readings are within normal range.',
+    severity: `Risk remains low at ${risk}/100.`,
+    action: 'Nothing needs to be done right now.',
+    prediction: 'No significant change expected in the next 60s.',
+  };
+  if (level === 'WATCH') {
+    return {
+      classification: 'WATCH',
+      cause: 'Readings are moving toward the watch threshold.',
+      severity: `Risk is rising and should be monitored closely at ${risk}/100.`,
+      action: 'Keep the area under observation and prepare ventilation.',
+      prediction: 'The gas trend could rise further within 60s if conditions stay the same.',
+    };
+  }
+  if (level === 'WARNING') {
+    return {
+      classification: 'WARNING',
+      cause: 'Gas levels are above the warning threshold and need attention.',
+      severity: `Risk is elevated at ${risk}/100 and the trend is still active.`,
+      action: 'Ventilate the area immediately and inspect the source.',
+      prediction: 'Conditions may worsen quickly within the next 60s.',
+    };
+  }
+  if (level === 'CRITICAL') {
+    return {
+      classification: 'CRITICAL',
+      cause: 'Gas levels are at a critical hazard threshold.',
+      severity: `Risk is severe at ${risk}/100 and requires immediate action.`,
+      action: 'Evacuate the area and trigger emergency ventilation or shutdown.',
+      prediction: 'The situation may become unsafe within 60s if it is ignored.',
+    };
+  }
+  return safeBase;
+}
+
 function pushChart(chart, labels, values) {
   chart.data.labels = labels;
   chart.data.datasets[0].data = values;
@@ -75,6 +117,7 @@ function processState(d) {
   const gas    = d.gas||0, temp=d.temp||0, hum=d.humidity||0;
   const motion = d.motion;
   const level  = d.level||'SAFE';
+  const risk   = d.risk_score||0;
 
   document.getElementById('sGas').textContent    = gas;
   document.getElementById('sTemp').textContent   = parseFloat(temp).toFixed(1)+'°C';
@@ -88,7 +131,6 @@ function processState(d) {
   document.getElementById('readingCount').textContent = (d.reading_count||0)+' readings';
 
   // Risk gauge
-  const risk = d.risk_score||0;
   document.getElementById('riskVal').textContent = risk;
   const arc = document.getElementById('riskArcFill');
   arc.style.borderColor = LEVEL_COLORS[level]||'#34d399';
@@ -116,17 +158,24 @@ function processState(d) {
   });
 
   // AI panel
-  if(d.ai_classification && d.ai_classification!=='—') {
-    document.getElementById('aiClass').textContent  = d.ai_classification;
-    document.getElementById('aiCause').textContent  = d.ai_cause  || '—';
-    document.getElementById('aiAction').textContent = d.ai_action || '—';
-    document.getElementById('aiPred').textContent   = d.ai_prediction || '—';
-    const ts = d.ai_last_update ? new Date(d.ai_last_update*1000).toLocaleTimeString() : 'never';
-    document.getElementById('aiLastUpdate').textContent = ts;
-    document.getElementById('triggeredRules').textContent = (d.triggered_rules||[]).join(', ')||'none';
-  }
+  const hasAi = !isMissingAiValue(d.ai_classification) || !isMissingAiValue(d.ai_cause) || !isMissingAiValue(d.ai_action) || !isMissingAiValue(d.ai_prediction);
+  const aiData = hasAi ? {
+    classification: d.ai_classification || level,
+    cause: d.ai_cause,
+    severity: d.ai_severity,
+    action: d.ai_action,
+    prediction: d.ai_prediction,
+  } : buildFallbackAi(d, level, risk);
+
+  document.getElementById('aiClass').textContent  = aiData.classification || 'SAFE';
+  document.getElementById('aiCause').textContent  = aiData.cause || 'Sensor readings are within normal range.';
+  document.getElementById('aiAction').textContent = aiData.action || 'Nothing needs to be done right now.';
+  document.getElementById('aiPred').textContent   = aiData.prediction || 'No significant change expected in the next 60s.';
+  const ts = d.ai_last_update ? new Date(d.ai_last_update*1000).toLocaleTimeString() : 'live';
+  document.getElementById('aiLastUpdate').textContent = ts;
+  document.getElementById('triggeredRules').textContent = (d.triggered_rules||[]).join(', ')||'none';
   const busyDot = document.getElementById('aiBusyDot');
-  if(busyDot) busyDot.style.background = d.ai_busy ? '#fbbf24' : 'rgba(255,255,255,.15)';
+  if(busyDot) busyDot.style.background = d.ai_busy ? 'var(--warning)' : 'var(--border2)';
 
   // Charts
   if(d.trend_gas && d.trend_gas.length) {

@@ -1,24 +1,21 @@
-# ============================================================
-#  config.py — All application constants
-#  Sentinel Watch × SmartHome — Hackathon Edition v5.0
-# ============================================================
+import os
 
 class Config:
-    SECRET_KEY    = "sentinel_smarthome_hack_x9k2_2024"
-    DB_PATH       = "sentinel_smarthome.db"
-    COST_PER_KWH  = 7.0          # INR per kWh
+    SECRET_KEY    = os.environ.get("SECRET_KEY", "sentinel_smarthome_default_secret_key")
+    DB_PATH       = os.environ.get("DB_PATH", "sentinel_smarthome.db")
+    COST_PER_KWH  = float(os.environ.get("COST_PER_KWH", 7.0))  # INR per kWh
 
     # ── AI Configuration ─────────────────────────────────────────────────────
     # !! PRIMARY: meta/llama-3.3-70b (NVIDIA NIM) — fast & free !!
-    # !! Replace NVIDIA_API_KEY below or via Settings page       !!
-    NVIDIA_API_KEY   = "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"
+    # !! Set NVIDIA_API_KEY via .env or system environment variables !!
+    NVIDIA_API_KEY   = os.environ.get("NVIDIA_API_KEY", "")
     NVIDIA_API_URL   = "https://integrate.api.nvidia.com/v1/chat/completions"
     NVIDIA_MODEL_FAST  = "meta/llama-3.3-70b-instruct"       # ← Primary (fast)
     NVIDIA_MODEL_SMART = "minimaxai/minimax-m3"               # ← Secondary (smart but slow)
-    AI_TIMEOUT       = 60        # seconds (raised from 20)
+    AI_TIMEOUT       = int(os.environ.get("AI_TIMEOUT", 60))
 
-    # !! FALLBACK: Google Gemini — set key here or via Settings  !!
-    GEMINI_API_KEY   = ""        # ← paste your Gemini key here (optional)
+    # !! FALLBACK: Google Gemini — set key via .env or Settings  !!
+    GEMINI_API_KEY   = os.environ.get("GEMINI_API_KEY", "")
 
     # ── Socket.IO ────────────────────────────────────────────────────────────
     SOCKETIO_CORS    = "*"

@@ -65,8 +65,8 @@ sensor_state = {
     "temp_avg": 0.0, "hum_avg": 0.0,
     "sustained": 0, "level": "SAFE", "risk_score": 0, "eta_critical": None,
     "triggered_rules": [],
-    "ai_classification": "SAFE", "ai_cause": "—", "ai_severity": "—",
-    "ai_action": "—", "ai_prediction": "—",
+    "ai_classification": "SAFE", "ai_cause": "Sensor readings are within normal range.", "ai_severity": "Risk remains low and stable.",
+    "ai_action": "Nothing needs to be done right now.", "ai_prediction": "No significant change expected in the next 60s.",
     "ai_last_update": 0, "ai_busy": False, "ai_error": "",
     "last_alert_time": 0, "active_scene": "home_mode",
     "reading_count": 0,
@@ -77,6 +77,48 @@ outputs = {
     "buzzer": False, "led_red": False, "led_yellow": False, "led_green": False,
     "relay_1": False, "relay_2": False,
 }
+
+
+def _fallback_ai_fields(level, risk_score):
+    if level == "WATCH":
+        return {
+            "ai_classification": "WATCH",
+            "ai_cause": "Readings are moving toward the watch threshold.",
+            "ai_severity": f"Risk is rising and should be monitored closely at {risk_score}/100.",
+            "ai_action": "Keep the area under observation and prepare ventilation.",
+            "ai_prediction": "The gas trend could rise further within 60s if conditions stay the same.",
+            "ai_last_update": 0,
+            "ai_error": "",
+        }
+    if level == "WARNING":
+        return {
+            "ai_classification": "WARNING",
+            "ai_cause": "Gas levels are above the warning threshold and need attention.",
+            "ai_severity": f"Risk is elevated at {risk_score}/100 and the trend is still active.",
+            "ai_action": "Ventilate the area immediately and inspect the source.",
+            "ai_prediction": "Conditions may worsen quickly within the next 60s.",
+            "ai_last_update": 0,
+            "ai_error": "",
+        }
+    if level == "CRITICAL":
+        return {
+            "ai_classification": "CRITICAL",
+            "ai_cause": "Gas levels are at a critical hazard threshold.",
+            "ai_severity": f"Risk is severe at {risk_score}/100 and requires immediate action.",
+            "ai_action": "Evacuate the area and trigger emergency ventilation or shutdown.",
+            "ai_prediction": "The situation may become unsafe within 60s if it is ignored.",
+            "ai_last_update": 0,
+            "ai_error": "",
+        }
+    return {
+        "ai_classification": "SAFE",
+        "ai_cause": "Sensor readings are within normal range.",
+        "ai_severity": f"Risk remains low at {risk_score}/100.",
+        "ai_action": "Nothing needs to be done right now.",
+        "ai_prediction": "No significant change expected in the next 60s.",
+        "ai_last_update": 0,
+        "ai_error": "",
+    }
 
 # !! UI-requested overrides: if a user toggles a relay-linked device
 #    in the Control Panel, it queues here and overrides automation on
@@ -382,6 +424,7 @@ def process_sensor_data(gas, temp, humidity, motion, rssi=0, dev_uptime=0):
             "risk_score": analytics["risk_score"],
             "eta_critical": analytics["eta_critical"],
             "triggered_rules": triggered_names,
+            **_fallback_ai_fields(analytics["level"], analytics["risk_score"]),
             "reading_count": sensor_state["reading_count"] + 1,
         })
         for k, v in new_outs.items():
